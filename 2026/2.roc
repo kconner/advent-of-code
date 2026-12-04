@@ -1,9 +1,7 @@
-# app [main!] { pf: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst" }
+app [main!] { pf: platform "https://github.com/roc-lang/basic-cli/releases/download/0.28.1/7brgwR8YUqfeGrkdfF1V4GPPN7DnP7ftqub9KcrTEZtr.tar.zst" }
 
-# import File
-# import Stdout
-
-# ok i'm copy-pasting to the repl today
+import pf.Path
+import pf.Stdout
 
 instruction_offset = |instruction| {
   match instruction {
@@ -21,23 +19,18 @@ next = |index, offset| {
   bumped + (600000 + offset - bumped) % 6 # heh heh heh
 }
 
-
 main! = |_args| {
-  # reader = File.open_reader!("2.test.txt")
-  # first_line = reader.read_line!()?
-  # first_line = "obbvb\n"
-  # first_line = "rybryb\n"
-  first_line = "yrrvoovroovyyvvrgvryrrygrryorrvrrovryroyyvoyrorgggoygrrrryyvrrryryogrovvgogvvvyvroroyrooygyyvyygyogyrvyyryyyogvrrygygyroygygrgyorgooyovgvvyrgyrygvgyogrvgrrvyrrgvovvvyyggorvvrryrygyrryyyyggoyyrgyyorvyororovygrrgvogyroogyrvrrrygyvryvryrvgrvggrrrrrrroryrvygrrvgryrvyygovgyyoyrrrvvrrrrvgryrrgyoorgrroyvvvgryyrryyyryyovvvoryvovoyrgryvvgrrggyrvryyvygvyrrrygyyoryrvrrrorryyryvvrggyygyoyvvgvgvvvovrvryvrrrrryvrrgryyvyvyryvovvoryvvgryvrorrrryrrvvyvororggrrvvrvggyvrvyrrvrroyyygryrgyvrroygoyygvvyvyvgrvgrvyovyrrryyoryvrrgoyoyyrrovryovryyoryyroggrrororyrrggovvyovyorrvrryyyorygyyrvrgroovyoyryvrgyorvvgvyryvvgrygyvyyrvovooyvyrvyyrryvvvyrvvyyyoyvvggygyvvrrrrorgyyvgroryvyyovroyrrvgvvvvvoorrvyvygvvyrrooryvvgyvyrrororvrgrogogyrrgvygorrggvyyyoyrrrrrrvyyvggvyyovrrvygyoggyyyoyyvgrvgroyvyvoovvryyyyyogvryvyvrvvvygorvrgvrovryroyoyyvvoyyogyrrrvryryryvyvyyyyyorgyyrgoyroyvovgyrryyrovgvggryvoggryrvrvrrrggyogyrrrrovrovyyyorrgyoygvvyyyvrrovggorgrvyroyyvvyrrrgvvyroryrovrrrggryvrrryoryyorroyyyyooroogvvovyvgrryrgoyoyyyyyvvgyovyrvroryyvrrrygoyryrrvorvyygvrvgyyrrvyroyy\n"
+  first_line = Path.read_utf8!("2.txt")?
 
   instructions = List.from_iter(
     first_line.trim_end().iter_utf8()
   ).map(instruction_offset)
   
-  _p1_end = instructions.fold(0, next)
+  p1_end = instructions.fold(0, next)
+  Stdout.line!(p1_end.to_str())?
   
-  _p2_end = instructions.map(|x| (x + 5) % 6).sort().rev().map(|x| (x + 1) % 6).fold(0, next)
-  
-  # Stdout.print!(end.to_str)
+  p2_end = instructions.map(|x| (x + 5) % 6).sort().rev().map(|x| (x + 1) % 6).fold(0, next)
+  Stdout.line!(p2_end.to_str())?
   
   Ok({})
 }
