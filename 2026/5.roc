@@ -25,17 +25,6 @@ key = |chars| {
   }
 }
 
-key_to_str = |k| {
-  match k {
-    Append(a) => "[${a}]"
-    Multiply(a) => "[*${a}]"
-    Divide(a) => "[/${a}]"
-    Replace(a, b) => "[${a}->${b}]"
-    Octalify => "[oct]"
-    Delete => "[bksp]"
-  }
-}
-
 to_u64 = |s| {
   s.iter_utf8().fold(0, |acc, char| {
     10 * acc + (char - '0'.U8).to_u64()
@@ -49,7 +38,6 @@ or_zero = |s| {
   }
 }
 
-# [A]: When pressed, appends A to the displayed value. (If the displayed value was 0, it is replaced with A instead.) So, if the screen currently shows 0, pushing [3] once would change the value to 3, and pushing it a second time would change the value to 33.
 append : Str, Str -> Str
 append = |value, a| {
   match value {
@@ -58,19 +46,14 @@ append = |value, a| {
   }
 }
 
-# [*A]: When pressed, multiplies the displayed value by A. If the screen currently shows 0, pushing [*11] once would leave the value as 0; if the screen currently shows 123, pushing [*11] would change the value to 1353.
 multiply = |value, a| {
   (value |> to_u64 * a |> to_u64).to_str()
 }
 
-# [/A]: When pressed, divides the displayed value by A, rounded down. If the screen currently shows 118, pushing [/7] would change the value to 16; pushing [/7] again would change the value to 2.
 divide = |value, a| {
   (value |> to_u64 / a |> to_u64).to_str()
 }
 
-# [A->B]: When pressed, replaces all instances of A in the displayed value with B. If the screen currently shows 101, pushing [1->8] would change the value to 808. If the screen currently shows 0, pushing [0->8] would change the value to 8.
-
-# [oct]: When pressed, replaces the displayed value with the digits of its octal representation. If the screen currently shows 123, pushing [oct] would change the value to 173; pushing [oct] a second time would change the value to 255.
 octalify = |s| {
   var $rest = s |> to_u64
   var $acc = ""
@@ -81,7 +64,6 @@ octalify = |s| {
   $acc |> or_zero
 }
 
-# [bksp]: When pressed, removes the rightmost digit of the displayed value. (If the displayed value only had one digit, the value becomes 0 instead.) If the screen currently shows 26, pushing [bksp] would change the value to 2; pushing [bksp] a second time would change the value to 0, and pushing [bksp] again would leave the value as 0.
 delete = |acc| {
   acc.iter_utf8()
     |> List.from_iter
@@ -91,7 +73,7 @@ delete = |acc| {
 }
 
 type = |acc, k| {
-  match k {
+  proposed = match k {
     Append(a) => append(acc, a)
     Multiply(a) => multiply(acc, a)
     Divide(a) => divide(acc, a)
@@ -99,6 +81,8 @@ type = |acc, k| {
     Octalify => octalify(acc)
     Delete => delete(acc)
   }
+  
+  if (proposed.count_utf8_bytes() <= 4) proposed else acc
 }
 
 combinations : List(a), U64 -> List(List(a))
@@ -112,37 +96,42 @@ combinations = |options, count| {
   }
 }
 
+combinations_up_to_count = |options, max| {
+  ((1..=max).iter() |> List.from_iter)
+    .fold([], |acc, count| {
+      acc.concat(combinations(options, count))
+    })
+}
+
+unique_results = |options, set, value| {
+  options
+    .fold(set, |acc, option| {
+      next = type(value, option)
+      if next == value or acc.contains(next) {
+        acc
+      } else {
+        unique_results(options, acc.insert(next, True), next)
+      }
+    })
+}
+
+sum_of_keys = |dict| {
+   dict.keys().map(to_u64).sum()
+}
+
 main! = |_args| {
   input = Path.read_utf8!("5.txt")?
   keys = input.trim_end().split_on(" ").map(key) |> compact
   
-
-  Stdout.line!(octalify("9"))?
-  
-  all_combinations = combinations(keys, 1)
-    .concat(combinations(keys, 2))
-    .concat(combinations(keys, 3))
-  
-  for choices in all_combinations {
-    Stdout.line!("${choices.map(key_to_str) |> Str.join_with("")}")?
-    Stdout.line!("=> ${choices.fold("0", type)}")?
-  }
-  
-  unique_results = all_combinations
-    .map(|sequence| sequence.fold("0", type))
-    .map(to_u64)
+  sum_with_3_choices = combinations_up_to_count(keys, 3)
+    .map(|sequence| sequence.fold("0", type)) 
     .fold(Dict.empty(), |acc, result| acc.insert(result, True))
-    .keys()
-    .sort()
+    |> sum_of_keys
+  Stdout.line!(sum_with_3_choices.to_str())?
 
-  for item in unique_results {
-    Stdout.line!(item.to_str())?
-  }
+  sum_with_any_choices = unique_results(keys, Dict.empty(), "0")
+    |> sum_of_keys
+  Stdout.line!(sum_with_any_choices.to_str())?
 
-  Stdout.line!(unique_results.sum().to_str())?
-
-  Stdout.line!("two")?
-  
-  
   Ok({})
 }
