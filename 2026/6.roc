@@ -50,6 +50,8 @@ any_corner = |wires| {
 catty_corner = |wires, (visited, from_light)| {
   var $vis = visited
 
+  # throwing bounds checks to the wind because i haven't understood how to make
+  # them less painful than a silent failure
   adjacent_lights = (wires.get(from_light) ?? [])
     .drop_if(|l| $vis.contains(l))
 
@@ -91,9 +93,7 @@ center_light = |wires| {
     .1
 }
 
-# determine texcoords for the grid as uv, then orient it
-# pick any corner and its two connections, call them +u and +v, mark all visited
-# the adjacent corner between them is the diagonal
+# determine positions for the grid as xy, then orient the texture on it
 
 # major loop: row to row
 # minor loop: column to column
@@ -178,11 +178,47 @@ light_grid = |wires| {
   $grid
 }
 
-# need to gather texcoords as a dict from light to u=r, c=v
+# need to gather texcoords as a dict from light to rc
 
-# now a, b, c, and 2026 have uv offsets
-# bilinearly interpolate like a texture sampler
-# how does that work again? is this enough information?
+# the lights are a raster display
+# a, b, c, are projected vertices
+# 2026 is a fragment being shaded
+# bilinearly interpolate its texcoord
+# how does that work again?
+# uvs are given for a, b, c
+# discover them for xy
+# project 2026 onto AB and AC
+# A, B, and C's uvs are known
+# 2026 = A + (B-A) * u + (C-A) * v
+#   = (1-u-v)*A + u*B + u*C
+# 
+# hold on is this even rotated or scaled at all
+
+# A.xy = 13, 4
+# B.xy = 31, 33
+# C.xy = 4, 9
+# B-A.xy = 18, 29
+# C-A.xy = -9, 5
+
+# A.uv = 47, 30
+# B.uv = 29, 59
+# C.uv = 56, 35
+# B-A.uv = -18, 29
+# C-A.uv = 9, 5
+
+# lol no it's upright. 
+# 2026.xy = 27, 28
+# 2026-A.xy = 14, 24
+# 2026-B.xy = -4, -5
+# 2026-A.uv = -14, 24
+# 2026-B.uv = 4, -5
+# 2026.uv = 33,54
+
+light_xy = |grid, light| {
+  x = grid.find_first_index(|c| c.contains(light)) ?? 999
+  y = (grid.get(x) ?? []).find_first_index(|l| l == light) ?? 999
+  (x, y)
+}
 
 main! = |_args| {
   input = Path.read_utf8!("6.txt")?
@@ -193,14 +229,17 @@ main! = |_args| {
   Stdout.line!(center.to_str())?
 
   grid = light_grid(wires)
-  Stdout.line!(grid.len().to_str())?
-
-  for row in grid {
-    for item in row {
-      Stdout.write!("${item.to_str()} ")?
-    }
-    Stdout.line!("")?
+  for light in [1, 2, 3, 2026] {
+    (x, y) = light_xy(grid, light)
+    Stdout.line!("${x.to_str()}, ${y.to_str()}")?
   }
+
+  # for row in grid {
+  #   for item in row {
+  #     Stdout.write!("${item.to_str()}, ")?
+  #   }
+  #   Stdout.line!("")?
+  # }
   
   Ok({})
 }
