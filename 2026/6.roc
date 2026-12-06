@@ -48,8 +48,7 @@ any_corner = |wires| {
 # to step again, identifying the two new connected lights means discarding the
 # visited connected lights
 catty_corner = |wires, (visited, from_light)| {
-  # visited should start as Dict.empty
-  var $vis = visited.insert(from_light, True)
+  var $vis = visited
 
   adjacent_lights = (wires.get(from_light) ?? [])
     .drop_if(|l| $vis.contains(l))
@@ -68,6 +67,8 @@ catty_corner = |wires, (visited, from_light)| {
   diagonal_light = lights_from_a
     .keep_if(|item| lights_from_b.contains(item))
     .first() ?? -1
+  
+  $vis = $vis.insert(diagonal_light, True)
 
   ($vis, diagonal_light)
 }
@@ -86,9 +87,102 @@ center_light = |wires| {
   steps = (side_length - 1) / 2
 
   ((0 ..< steps).iter() |> List.from_iter)
-    .fold((Dict.empty(), corner_light), |pair, _| catty_corner(wires, pair))
+    .fold((Dict.single(corner_light, True), corner_light), |pair, _| catty_corner(wires, pair))
     .1
 }
+
+# determine texcoords for the grid as uv, then orient it
+# pick any corner and its two connections, call them +u and +v, mark all visited
+# the adjacent corner between them is the diagonal
+
+# major loop: row to row
+# minor loop: column to column
+# 
+# if the corner is 4, then 1 is +row, 9 is +column
+# 
+# given 4 is a corner,
+# first row:
+#   start with [[4, 1]]
+#   expand to [[4, 1], [9, 6]]
+#     9 is only path from 4
+#     more than one path 9, but 6 is common between 9 and 1
+#   expand to [[4, 1], [9, 6], [2, 5]]
+#     2 is only path from 9
+#     5 is only path from 2
+#   try to expand, but there are no paths from 2
+# next row:
+#   deepen to [[4, 1, 3], [9, 6], [2, 5]]
+#     3 is only path from 1
+#   deepen to [[4, 1, 3], [9, 6, 8], [2, 5]]
+#     8 is only path from 6
+#   deepen to [[4, 1, 3], [9, 6, 8], [2, 5, 7]]
+#     7 is only path from 5
+# next row:
+#   no more paths from 3
+#   stop
+
+light_grid = |wires| {
+  corner_light = any_corner(wires)
+  var $vis = Dict.single(corner_light, True)
+
+  # pick one connection as the column axis
+  next_row_light = (wires.get(corner_light) ?? []).first() ?? -1
+  $vis = $vis.insert(next_row_light, True)
+
+  var $columns = [(corner_light, next_row_light)]
+  
+  var $next_column_light = (wires.get(($columns.last() ?? (-1, -1)).0) ?? [])
+    .drop_if(|l| $vis.contains(l))
+    .first() ?? -1
+  $vis = $vis.insert($next_column_light, True)
+  
+  # fill out the first two rows with common diagonals
+  while $next_column_light != -1 {
+    last_row_light = ($columns.last() ?? (-1, -1)).1
+    
+    adjacent_adjacent_lights = [last_row_light, $next_column_light].map(|light|
+      (wires.get(light) ?? []).drop_if(|l| $vis.contains(l))
+    )
+    
+    lights_from_a = adjacent_adjacent_lights.first() ?? []
+    lights_from_b = adjacent_adjacent_lights.last() ?? []
+    
+    diagonal_light = lights_from_a
+      .keep_if(|item| lights_from_b.contains(item))
+      .first() ?? -1
+    $vis = $vis.insert(diagonal_light, True)
+    
+    $columns = $columns.append(($next_column_light, diagonal_light))
+    
+    $next_column_light = (wires.get(($columns.last() ?? (-1, -1)).0) ?? [])
+      .drop_if(|l| $vis.contains(l))
+      .first() ?? -1
+    $vis = $vis.insert($next_column_light, True)
+  }
+
+  var $grid = $columns.map(|(top, next)| [top, next])
+
+  # fill the rest of the rows with each column's only remaining wire
+  while !(wires.get(($grid.first() ?? []).last() ?? -1) ?? []).drop_if(|l| $vis.contains(l)).is_empty() {
+    for column in 0..<$grid.len() {
+      lights = $grid.get(column) ?? []
+      
+      next_light = (wires.get(lights.last() ?? -1) ?? [])
+        .drop_if(|l| $vis.contains(l)).first() ?? -1
+      $vis = $vis.insert(next_light, True)
+      
+      $grid = $grid.set(column, lights.append(next_light)) ?? []
+    }
+  }
+
+  $grid
+}
+
+# need to gather texcoords as a dict from light to u=r, c=v
+
+# now a, b, c, and 2026 have uv offsets
+# bilinearly interpolate like a texture sampler
+# how does that work again? is this enough information?
 
 main! = |_args| {
   input = Path.read_utf8!("6.txt")?
@@ -98,7 +192,15 @@ main! = |_args| {
   center = center_light(wires)
   Stdout.line!(center.to_str())?
 
-  Stdout.line!(2.to_str())?
+  grid = light_grid(wires)
+  Stdout.line!(grid.len().to_str())?
 
+  for row in grid {
+    for item in row {
+      Stdout.write!("${item.to_str()} ")?
+    }
+    Stdout.line!("")?
+  }
+  
   Ok({})
 }
